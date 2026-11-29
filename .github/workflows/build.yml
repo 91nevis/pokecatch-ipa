@@ -1,0 +1,39 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch app icon from the game site
+        run: |
+          curl -fL "https://pokecatch-online.app/icon-512.png" -o /tmp/icon-512.png
+          sips -z 1024 1024 /tmp/icon-512.png --out "PokeCatch/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project PokeCatch.xcodeproj -scheme PokeCatch -configuration Release -sdk iphoneos -derivedDataPath "$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO clean build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R "build/Build/Products/Release-iphoneos/PokeCatch.app" Payload/
+          zip -qry PokeCatch.ipa Payload
+          ls -lh PokeCatch.ipa
+
+      - name: Publish release with IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: PokeCatch IPA build ${{ github.run_number }}
+          files: PokeCatch.ipa
